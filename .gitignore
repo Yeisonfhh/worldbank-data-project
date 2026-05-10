@@ -1,0 +1,6 @@
+renv/library/
+.env
+data/raw/
+data/processed/
+.Rproj.user
+.Rhistory

@@ -1,0 +1,85 @@
+2026-05-09 16:50:40 [INFO ] 🛠️ Initialized logger (Dual mode: Console=INFO, File=DEBUG)
+2026-05-09 16:50:40 [INFO ] 📄 Saving verbose logs to: logs/pipeline_20260509_165040.log
+2026-05-09 16:50:40 [INFO ] 🔧 BOOTSTRAPPING ENVIRONMENT...
+2026-05-09 16:50:40 [INFO ] 🚀 Starting configuration load from: config/config.yaml
+2026-05-09 16:50:40 [INFO ] 🚀 Starting configuration load from: config/config.yaml
+2026-05-09 16:50:40 [INFO ]   📂 Reading YAML config file...
+2026-05-09 16:50:40 [INFO ]   🔍 Validating base structure...
+2026-05-09 16:50:40 [INFO ]   🔍 Validating indicator mappings...
+2026-05-09 16:50:40 [INFO ]   🔗 Validating layer dependencies...
+2026-05-09 16:50:40 [INFO ]   ⚙️ Applying default values...
+2026-05-09 16:50:40 [INFO ]   🔄 Resolving dynamic values...
+2026-05-09 16:50:40 [INFO ] 🎉 Configuration loaded and validated successfully!
+2026-05-09 16:50:40 [INFO ] ==================================================
+2026-05-09 16:50:40 [INFO ] 🚀 STARTING PIPELINE: WORLDBANK-DATA-PIPELINE
+2026-05-09 16:50:40 [INFO ] 🆔 RUN ID: run_20260509_165040
+2026-05-09 16:50:40 [INFO ] ==================================================
+2026-05-09 16:50:40 [INFO ] 🥈 Executing Layer: Silver
+2026-05-09 16:50:40 [INFO ]   ⚠️ Bronze indicators not in memory. Recovering from disk...
+2026-05-09 16:50:40 [INFO ]   📂 Load: Indicators Bronze
+2026-05-09 16:50:41 [DEBUG]     📂 Strategy: Latest single file -> wdi_indicators_20260509_164809.parquet
+2026-05-09 16:50:41 [INFO ]     📊 Processed 27,125 rows for Loaded Indicators Bronze.
+2026-05-09 16:50:41 [INFO ]     ⏱️ Task 'Load Indicators Bronze' completed in 0.94s.
+2026-05-09 16:50:41 [INFO ]   🔄 Transformation: Indicators
+2026-05-09 16:50:41 [INFO ]     💎 Applying semantic indicator name mapping
+2026-05-09 16:50:41 [INFO ]     🛠️ Data Quality: Removed 7,915 quality rows (NULLs)
+2026-05-09 16:50:41 [INFO ]     ⏱️ Task 'Transformation' completed in 0.08s.
+2026-05-09 16:50:41 [INFO ]   💾 Save: Indicators Silver
+2026-05-09 16:50:41 [DEBUG]     📦 Target: Indicators Silver | Mode: overwrite | Strategy: partitioned_dataset
+2026-05-09 16:50:41 [DEBUG]     ♻️ Overwriting partitioned dataset for Indicators Silver.
+2026-05-09 16:50:41 [DEBUG]     ✅ Saved partitioned dataset: data/silver/indicators
+2026-05-09 16:50:41 [INFO ]     📊 Processed 19,210 rows for Indicators Silver.
+2026-05-09 16:50:41 [INFO ]     ⏱️ Task 'Save Indicators Silver' completed in 0.07s.
+2026-05-09 16:50:41 [INFO ]   ⚠️ Bronze metadata not in memory. Recovering from disk...
+2026-05-09 16:50:41 [INFO ]   📂 Load: Country Metadata Bronze
+2026-05-09 16:50:42 [DEBUG]     📂 Strategy: Latest single file -> wdi_country_metadata_20260509_164803.parquet
+2026-05-09 16:50:42 [INFO ]     📊 Processed 296 rows for Loaded Country Metadata Bronze.
+2026-05-09 16:50:42 [INFO ]     ⏱️ Task 'Load Country Metadata Bronze' completed in 0.77s.
+2026-05-09 16:50:42 [INFO ]   🔄 Transformation: Country Metadata
+2026-05-09 16:50:42 [INFO ]     🛠️ Selection: Retained: country_code, country_name, region, income_level, capital, lat/lon
+2026-05-09 16:50:42 [INFO ]     🛠️ Filtering: Excluded invalid regions and global aggregates
+2026-05-09 16:50:42 [INFO ]     ✨ Cleaned 217 valid countries.
+2026-05-09 16:50:42 [INFO ]     ⏱️ Task 'Transformation' completed in 0.04s.
+2026-05-09 16:50:42 [INFO ]   💾 Save: Country Metadata Silver
+2026-05-09 16:50:42 [DEBUG]     📦 Target: Country Metadata Silver | Mode: overwrite | Strategy: partitioned_dataset
+2026-05-09 16:50:42 [DEBUG]     ♻️ Overwriting partitioned dataset for Country Metadata Silver.
+2026-05-09 16:50:42 [DEBUG]     ✅ Saved partitioned dataset: data/silver/country_metadata
+2026-05-09 16:50:42 [INFO ]     📊 Processed 217 rows for Country Metadata Silver.
+2026-05-09 16:50:42 [INFO ]     ⏱️ Task 'Save Country Metadata Silver' completed in 0.03s.
+2026-05-09 16:50:42 [DEBUG]   🧹 Freed RAM and ran garbage collection.
+2026-05-09 16:50:42 [INFO ]   ⏱️ Task 'Silver Layer Total' completed in 2.16s.
+2026-05-09 16:50:42 [INFO ] 🥇 Executing Layer: Gold
+2026-05-09 16:50:42 [INFO ]   🔀 Pivoting: Indicators
+2026-05-09 16:50:42 [INFO ]     🛠️ Reshaping: Long-to-Wide conversion (Pivot)
+2026-05-09 16:50:42 [INFO ]     💎 Index keys: country_code, country, year
+2026-05-09 16:50:42 [INFO ]     💎 Pivoted columns: indicator names
+2026-05-09 16:50:42 [INFO ]     💎 Values: Aggregated using mean(value)
+2026-05-09 16:50:42 [DEBUG]     📐 Completed pivot. Dimensions: 5425 x 8.
+2026-05-09 16:50:42 [INFO ]     ⏱️ Task 'Pivoting' completed in 0.14s.
+2026-05-09 16:50:42 [INFO ]   💾 Save: Indicators Gold
+2026-05-09 16:50:42 [DEBUG]     📦 Target: Indicators Gold | Mode: overwrite | Strategy: partitioned_dataset
+2026-05-09 16:50:42 [DEBUG]     ♻️ Overwriting partitioned dataset for Indicators Gold.
+2026-05-09 16:50:42 [DEBUG]     ✅ Saved partitioned dataset: data/gold/indicators
+2026-05-09 16:50:42 [INFO ]     📊 Processed 5,425 rows for Indicators Gold.
+2026-05-09 16:50:42 [INFO ]     ⏱️ Task 'Save Indicators Gold' completed in 0.04s.
+2026-05-09 16:50:42 [INFO ]   🏷️ Preparation: Country Metadata
+2026-05-09 16:50:42 [INFO ]     🛠️ Deduplication: Ensuring uniqueness per country_code
+2026-05-09 16:50:42 [INFO ]     💎 Sorting dimensional table by region and country_name
+2026-05-09 16:50:42 [DEBUG]     📐 Prepared dimension. Rows: 217.
+2026-05-09 16:50:42 [INFO ]     ⏱️ Task 'Preparation' completed in 0.01s.
+2026-05-09 16:50:42 [INFO ]   💾 Save: Country Metadata Gold
+2026-05-09 16:50:42 [DEBUG]     📦 Target: Country Metadata Gold | Mode: overwrite | Strategy: partitioned_dataset
+2026-05-09 16:50:42 [DEBUG]     ♻️ Overwriting partitioned dataset for Country Metadata Gold.
+2026-05-09 16:50:42 [DEBUG]     ✅ Saved partitioned dataset: data/gold/country_metadata
+2026-05-09 16:50:42 [INFO ]     📊 Processed 217 rows for Country Metadata Gold.
+2026-05-09 16:50:42 [INFO ]     ⏱️ Task 'Save Country Metadata Gold' completed in 0.02s.
+2026-05-09 16:50:43 [DEBUG]   🧹 Freed RAM and ran garbage collection.
+2026-05-09 16:50:43 [INFO ]   ⏱️ Task 'Gold Layer Total' completed in 0.37s.
+2026-05-09 16:50:43 [INFO ] ==================================================
+2026-05-09 16:50:43 [INFO ] ⏱️ Task 'Total Pipeline' completed in 2.54s.
+2026-05-09 16:50:43 [INFO ] ✅ PIPELINE EXECUTED SUCCESSFULLY.
+2026-05-09 16:50:43 [INFO ] ==================================================
+2026-05-09 16:50:43 [INFO ] 🔍 Loading configuration from: config/config.yaml
+2026-05-09 16:50:43 [INFO ] 🧬 Parsing nested YAML structure...
+2026-05-09 16:50:43 [INFO ] 📊 Generating Markdown table...
+2026-05-09 16:50:43 [INFO ] ✅ Data dictionary forged successfully at: docs/data_dictionary.md

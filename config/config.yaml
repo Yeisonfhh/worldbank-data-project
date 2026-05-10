@@ -1,0 +1,244 @@
+# =========================================
+# ⚙️ MAIN CONFIGURATION FILE (YAML)
+# =========================================
+# Responsibilities:
+# - Centralize all pipeline parameters and metadata.
+# - Define API extraction rules (endpoints, pagination, retries).
+# - Specify data scope (countries, indicators, date ranges).
+# - Map raw API indicator codes to business-friendly semantic names.
+# - Configure execution behavior (chunking, parallelism).
+# - Define storage paths, formats (CSV/Parquet), and naming conventions.
+# - Establish the Data Lake Architecture rules (Bronze, Silver, Gold layers).
+# - Set Data Quality toggles and Logging preferences.
+# =========================================
+
+# =========================================
+# 📌 PROJECT METADATA
+# =========================================
+project:
+  name: "worldbank-data-pipeline"
+  version: "1.0.0"
+  environment: "dev"        # dev | qa | prod
+  owner: "data-team"
+
+# =========================================
+# 🌐 DATA SOURCES (API configuration)
+# =========================================
+sources:
+  worldbank:
+    enabled: true
+    type: "api"
+    base_url: "https://api.worldbank.org/v2/"
+    format: "json"
+
+    # 💡 NEW: Documented endpoints used by the extractors
+    endpoints:
+      indicators: "country/{country}/indicator/{indicator}"
+      metadata: "country"
+
+    request:
+      per_page: 1000        # Records per request
+      timeout: 30           # Request timeout in seconds
+      retries: 3            # Retry attempts
+      retry_backoff: 2      # Backoff multiplier
+
+    pagination:
+      enabled: true
+      page_param: "page"
+
+# =========================================
+# 🌍 DATA SCOPE (WHAT to extract)
+# =========================================
+scope:
+  # 💡 NEW: Control whether to extract metadata dimension table
+  metadata:
+    enabled: true           # true: extract both | false: only indicators
+
+  countries:
+    mode: "all"          # custom | all
+    list:               # Used only when mode = custom: ["PER", "ARG", "CHL", "COL"]
+
+    filters:
+      exclude_aggregates: true
+      regions: []            # Optional: ["Latin America & Caribbean"]
+
+  indicators:
+    mode: "custom"          # custom | all
+    list:
+      - gdp_per_capita
+      - total_population
+      - poverty_headcount_ratio
+      - gini_index
+      - gdp_per_capita_growth
+
+  date_range:
+    type: "fixed"           # fixed | rolling
+
+    # Fixed range
+    start: 2000
+    end: 2024
+
+    # Rolling range (used when type = rolling)
+    rolling:
+      years_back: 10
+
+# =========================================
+# 🧾 SEMANTIC LAYER (Indicator mappings)
+# =========================================
+mappings:
+  indicators:
+
+    # 💰 Economic indicators
+    gdp_per_capita:
+      code: NY.GDP.PCAP.PP.KD
+      description: "GDP per capita, PPP (constant 2021 international $)"
+      unit: "USD"
+      category: "economy"
+      
+    gdp_per_capita_growth:
+      code: NY.GDP.PCAP.KD.ZG
+      description: "GDP per capita growth (annual %)"
+      unit: "annual %"
+      category: "economy"
+
+    # 🌍 Demographic indicators
+    total_population:
+      code: SP.POP.TOTL
+      description: "Total population"
+      unit: "people"
+      category: "demographics"
+    
+    # 👥 Social indicators
+    poverty_headcount_ratio:
+      code: SI.POV.DDAY
+      description: "Poverty headcount ratio at $3.00 a day (2021 PPP) (% of population)"
+      unit: "% of population"
+      category: "Poverty"
+      
+    gini_index:
+      code: SI.POV.GINI
+      description: "Gini index"
+      unit: "index"
+      category: "Poverty & Equity"
+      
+# =========================================
+# ⚙️ EXECUTION SETTINGS (HOW to process)
+# =========================================
+execution:
+  
+  # 🔹 Chunking for API efficiency
+  chunking:
+    enabled: true
+    dynamic_mode: true  # 👈 TRUE: calcula según workers | FALSE: usa chunk_size (50)
+    chunk_size: 50
+
+  # 🔹 Parallel processing
+  parallelism:
+    enabled: true
+    workers: 4
+
+  # 🔹 Layer execution order
+  layer_order:
+    - bronze
+    - silver
+    - gold
+
+# =========================================
+# 💾 STORAGE (HOW data is stored)
+# =========================================
+storage:
+  path: "data"             # Base folder
+  format: "parquet"         # parquet | csv
+
+  # 💡 NEW: Centralized definition of folder/dataset names
+  datasets:
+    metadata: "country_metadata"
+    indicators: "indicators"
+
+  partitioning:
+    enabled: false
+    columns:
+      - year
+
+  naming:
+    # File name template for versioned files
+    # Available placeholders: {source}, {entity}, {layer}, {timestamp}
+    convention: "{source}_{entity}_{timestamp}"
+    timestamp_format: "%Y%m%d_%H%M%S"
+
+# =========================================
+# 🏗️ DATA LAKE ARCHITECTURE (WHAT layers run)
+# =========================================
+layers:
+
+  # 🥉 BRONZE → Raw ingestion
+  bronze:
+    enabled: true
+    description: "Raw data ingestion (no transformations)"
+    entity: "worldbank"         # Note: This is overridden dynamically by storage.datasets
+    mode: "append"              # append | overwrite
+    save_as: "versioned_file"   # versioned_file | partitioned_dataset
+    depends_on: []
+
+  # 🥈 SILVER → Clean & standardized
+  silver:
+    enabled: true
+    description: "Cleaned and standardized data"
+    entity: "worldbank"         # Note: This is overridden dynamically by storage.datasets
+    mode: "overwrite"
+    save_as: "partitioned_dataset"
+    depends_on:
+      - bronze
+
+  # 🥇 GOLD → Business-ready
+  gold:
+    enabled: true
+    description: "Analytics-ready dataset (wide format)"
+    entity: "analytics"         # Note: This is overridden dynamically by storage.datasets
+    mode: "overwrite"
+    save_as: "partitioned_dataset"
+    depends_on:
+      - silver
+
+# =========================================
+# 🧪 DATA QUALITY
+# =========================================
+data_quality:
+  enabled: true
+
+  checks:
+    nulls: true
+    duplicates: true
+    ranges: false
+
+# =========================================
+# 📝 LOGGING
+# =========================================
+logging:
+  level: "INFO"            # DEBUG | INFO | WARN | ERROR
+
+  # Base folder
+  path: "logs"
+
+  # File naming configuration
+  naming:
+    file_prefix: "pipeline"
+    timestamp_format: "%Y%m%d_%H%M%S"
+
+# =========================================
+# 🔄 ORCHESTRATION (future-ready)
+# =========================================
+orchestration:
+  tool: "none"              # airflow | fabric | none
+
+  schedule:
+    enabled: false
+    cron: "0 2 * * *"
+
+# =========================================
+# 🧩 ADVANCED FEATURES
+# =========================================
+features:
+  caching: false
+  schema_evolution: true
+  auto_retry_failed_chunks: true

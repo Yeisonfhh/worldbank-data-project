@@ -1,0 +1,105 @@
+2026-05-06 23:22:26 [INFO ] 🛠️ Initialized logger (Dual mode: Console=INFO, File=DEBUG)
+2026-05-06 23:22:26 [INFO ] 📄 Saving verbose logs to: logs/pipeline_20260506_232226.log
+2026-05-06 23:22:26 [INFO ] ==================================================
+2026-05-06 23:22:26 [INFO ] 🚀 STARTING PIPELINE: WORLDBANK-DATA-PIPELINE
+2026-05-06 23:22:26 [INFO ] 🆔 RUN ID: run_20260506_232226
+2026-05-06 23:22:26 [INFO ] ==================================================
+2026-05-06 23:22:26 [INFO ] 🥉 Executing Layer: Bronze
+2026-05-06 23:22:26 [INFO ]   📥 Extraction: Country Metadata
+2026-05-06 23:22:26 [INFO ]     🌍 Fetching master list from World Bank API...
+2026-05-06 23:22:26 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=1
+2026-05-06 23:22:26 [DEBUG]     ⬇️ Fetched page 1 with 50 records.
+2026-05-06 23:22:26 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=2
+2026-05-06 23:22:26 [DEBUG]     ⬇️ Fetched page 2 with 50 records.
+2026-05-06 23:22:26 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=3
+2026-05-06 23:22:26 [DEBUG]     ⬇️ Fetched page 3 with 50 records.
+2026-05-06 23:22:26 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=4
+2026-05-06 23:22:26 [DEBUG]     ⬇️ Fetched page 4 with 50 records.
+2026-05-06 23:22:26 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=5
+2026-05-06 23:22:26 [DEBUG]     ⬇️ Fetched page 5 with 50 records.
+2026-05-06 23:22:26 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=6
+2026-05-06 23:22:26 [DEBUG]     ⬇️ Fetched page 6 with 46 records.
+2026-05-06 23:22:26 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=7
+2026-05-06 23:22:26 [DEBUG]     ⚠️ Parsed response contains no data (empty records).
+2026-05-06 23:22:26 [DEBUG]     🏁 Reached end of pagination at page 6.
+2026-05-06 23:22:26 [INFO ]     🧩 Consolidated total of 296 metadata records.
+2026-05-06 23:22:26 [INFO ]     ✅ Successfully extracted metadata for 296 countries.
+2026-05-06 23:22:26 [INFO ]     ⏱️ Task 'Extraction' completed in 0.88s.
+2026-05-06 23:22:26 [INFO ]   💾 Save: Country Metadata Bronze
+2026-05-06 23:22:26 [DEBUG]     📦 Target: Country Metadata Bronze | Mode: append | Strategy: versioned_file
+2026-05-06 23:22:27 [DEBUG]     ✅ Saved versioned file: data/bronze/country_metadata/wdi_country_metadata_20260506_232227.parquet
+2026-05-06 23:22:27 [INFO ]     📊 Processed 296 rows for Country Metadata Bronze.
+2026-05-06 23:22:27 [INFO ]     ⏱️ Task 'Save Country Metadata Bronze' completed in 0.04s.
+2026-05-06 23:22:27 [INFO ]   📥 Extraction: Indicators
+2026-05-06 23:22:27 [DEBUG]     ♻️ Reusing country list from in-memory metadata.
+2026-05-06 23:22:27 [INFO ]     📍 Filtered metadata down to 217 custom countries.
+2026-05-06 23:22:27 [DEBUG]     🧠 Dynamic mode: ON. Calculated optimal chunk size: 55
+2026-05-06 23:22:27 [INFO ]     ✂️ Split 217 countries into 4 chunk(s).
+2026-05-06 23:22:27 [INFO ]     ⚡ Running in parallel mode with 4 workers...
+2026-05-06 23:22:31 [INFO ]     🤝 Completed parallel processing.
+2026-05-06 23:22:31 [INFO ]     ⏱️ Task 'Extraction' completed in 4.86s.
+2026-05-06 23:22:31 [INFO ]   💾 Save: Indicators Bronze
+2026-05-06 23:22:31 [DEBUG]     📦 Target: Indicators Bronze | Mode: append | Strategy: versioned_file
+2026-05-06 23:22:31 [DEBUG]     ✅ Saved versioned file: data/bronze/indicators/wdi_indicators_20260506_232231.parquet
+2026-05-06 23:22:31 [INFO ]     📊 Processed 27,125 rows for Indicators Bronze.
+2026-05-06 23:22:31 [INFO ]     ⏱️ Task 'Save Indicators Bronze' completed in 0.05s.
+2026-05-06 23:22:31 [INFO ]   ⏱️ Task 'Bronze Layer Total' completed in 5.90s.
+2026-05-06 23:22:31 [INFO ] 🥈 Executing Layer: Silver
+2026-05-06 23:22:31 [INFO ]   🔄 Transformation: Indicators
+2026-05-06 23:22:32 [INFO ]     💎 Applying semantic indicator name mapping
+2026-05-06 23:22:32 [INFO ]     🛠️ Data Quality: Removed 7,915 quality rows (NULLs)
+2026-05-06 23:22:32 [INFO ]     ⏱️ Task 'Transformation' completed in 0.06s.
+2026-05-06 23:22:32 [INFO ]   💾 Save: Indicators Silver
+2026-05-06 23:22:32 [DEBUG]     📦 Target: Indicators Silver | Mode: overwrite | Strategy: partitioned_dataset
+2026-05-06 23:22:32 [DEBUG]     ♻️ Overwriting partitioned dataset for Indicators Silver.
+2026-05-06 23:22:32 [DEBUG]     ✅ Saved partitioned dataset: data/silver/indicators
+2026-05-06 23:22:32 [INFO ]     📊 Processed 19,210 rows for Indicators Silver.
+2026-05-06 23:22:32 [INFO ]     ⏱️ Task 'Save Indicators Silver' completed in 0.06s.
+2026-05-06 23:22:32 [INFO ]   🔄 Transformation: Country Metadata
+2026-05-06 23:22:32 [INFO ]     🛠️ Selection: Retained: country_code, country_name, region, income_level, capital, lat/lon
+2026-05-06 23:22:32 [INFO ]     🛠️ Filtering: Excluded invalid regions and global aggregates
+2026-05-06 23:22:32 [INFO ]     ✨ Cleaned 217 valid countries.
+2026-05-06 23:22:32 [INFO ]     ⏱️ Task 'Transformation' completed in 0.01s.
+2026-05-06 23:22:32 [INFO ]   💾 Save: Country Metadata Silver
+2026-05-06 23:22:32 [DEBUG]     📦 Target: Country Metadata Silver | Mode: overwrite | Strategy: partitioned_dataset
+2026-05-06 23:22:32 [DEBUG]     ♻️ Overwriting partitioned dataset for Country Metadata Silver.
+2026-05-06 23:22:32 [DEBUG]     ✅ Saved partitioned dataset: data/silver/country_metadata
+2026-05-06 23:22:32 [INFO ]     📊 Processed 217 rows for Country Metadata Silver.
+2026-05-06 23:22:32 [INFO ]     ⏱️ Task 'Save Country Metadata Silver' completed in 0.03s.
+2026-05-06 23:22:32 [DEBUG]   🧹 Freed RAM and ran garbage collection.
+2026-05-06 23:22:32 [INFO ]   ⏱️ Task 'Silver Layer Total' completed in 0.32s.
+2026-05-06 23:22:32 [INFO ] 🥇 Executing Layer: Gold
+2026-05-06 23:22:32 [INFO ]   🔀 Pivoting: Indicators
+2026-05-06 23:22:32 [INFO ]     🛠️ Reshaping: Long-to-Wide conversion (Pivot)
+2026-05-06 23:22:32 [INFO ]     💎 Index keys: country_code, country, year
+2026-05-06 23:22:32 [INFO ]     💎 Pivoted columns: indicator names
+2026-05-06 23:22:32 [INFO ]     💎 Values: Aggregated using mean(value)
+2026-05-06 23:22:32 [DEBUG]     📐 Completed pivot. Dimensions: 5425 x 8.
+2026-05-06 23:22:32 [INFO ]     ⏱️ Task 'Pivoting' completed in 0.14s.
+2026-05-06 23:22:32 [INFO ]   💾 Save: Indicators Gold
+2026-05-06 23:22:32 [DEBUG]     📦 Target: Indicators Gold | Mode: overwrite | Strategy: partitioned_dataset
+2026-05-06 23:22:32 [DEBUG]     ♻️ Overwriting partitioned dataset for Indicators Gold.
+2026-05-06 23:22:32 [DEBUG]     ✅ Saved partitioned dataset: data/gold/indicators
+2026-05-06 23:22:32 [INFO ]     📊 Processed 5,425 rows for Indicators Gold.
+2026-05-06 23:22:32 [INFO ]     ⏱️ Task 'Save Indicators Gold' completed in 0.02s.
+2026-05-06 23:22:32 [INFO ]   🏷️ Preparation: Country Metadata
+2026-05-06 23:22:32 [INFO ]     🛠️ Deduplication: Ensuring uniqueness per country_code
+2026-05-06 23:22:32 [INFO ]     💎 Sorting dimensional table by region and country_name
+2026-05-06 23:22:32 [DEBUG]     📐 Prepared dimension. Rows: 217.
+2026-05-06 23:22:32 [INFO ]     ⏱️ Task 'Preparation' completed in 0.01s.
+2026-05-06 23:22:32 [INFO ]   💾 Save: Country Metadata Gold
+2026-05-06 23:22:32 [DEBUG]     📦 Target: Country Metadata Gold | Mode: overwrite | Strategy: partitioned_dataset
+2026-05-06 23:22:32 [DEBUG]     ♻️ Overwriting partitioned dataset for Country Metadata Gold.
+2026-05-06 23:22:32 [DEBUG]     ✅ Saved partitioned dataset: data/gold/country_metadata
+2026-05-06 23:22:32 [INFO ]     📊 Processed 217 rows for Country Metadata Gold.
+2026-05-06 23:22:32 [INFO ]     ⏱️ Task 'Save Country Metadata Gold' completed in 0.02s.
+2026-05-06 23:22:32 [DEBUG]   🧹 Freed RAM and ran garbage collection.
+2026-05-06 23:22:32 [INFO ]   ⏱️ Task 'Gold Layer Total' completed in 0.36s.
+2026-05-06 23:22:32 [INFO ] ==================================================
+2026-05-06 23:22:32 [INFO ] ⏱️ Task 'Total Pipeline' completed in 6.60s.
+2026-05-06 23:22:32 [INFO ] ✅ PIPELINE EXECUTED SUCCESSFULLY.
+2026-05-06 23:22:32 [INFO ] ==================================================
+2026-05-06 23:22:32 [INFO ] 🔍 Loading configuration from: config/config.yaml
+2026-05-06 23:22:32 [INFO ] 🧬 Parsing nested YAML structure...
+2026-05-06 23:22:32 [INFO ] 📊 Generating Markdown table...
+2026-05-06 23:22:32 [INFO ] ✅ Data dictionary forged successfully at: docs/data_dictionary.md
