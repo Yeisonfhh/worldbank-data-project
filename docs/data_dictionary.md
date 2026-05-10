@@ -11,4 +11,4 @@
 |poverty_headcount_ratio   |POVERTY          |Poverty headcount ratio at $3.00 a day (2021 PPP) (% of population) |% of population |SI.POV.DDAY        |
 |gini_index                |POVERTY & EQUITY |Gini index                                                          |index           |SI.POV.GINI        |
 
-⏱️ *Last synchronized on: 2026-05-09 19:51:17*
+⏱️ *Last synchronized on: 2026-05-10 10:56:55*
