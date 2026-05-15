@@ -65,6 +65,7 @@ scope:
   indicators:
     mode: "custom"          # custom | all
     list:
+      - gdp
       - gdp_per_capita
       - total_population
       - poverty_headcount_ratio
@@ -89,6 +90,12 @@ mappings:
   indicators:
 
     # 💰 Economic indicators
+    gdp:
+      code: NY.GDP.MKTP.PP.KD
+      description: "GDP, PPP (constant 2021 international $)"
+      unit: "USD"
+      category: "economy"
+      
     gdp_per_capita:
       code: NY.GDP.PCAP.PP.KD
       description: "GDP per capita, PPP (constant 2021 international $)"

@@ -1,0 +1,59 @@
+2026-05-14 23:27:47 [INFO ] 🛠️ Initialized logger (Dual mode: Console=INFO, File=DEBUG)
+2026-05-14 23:27:47 [INFO ] 📄 Saving verbose logs to: logs/pipeline_20260514_232747.log
+2026-05-14 23:27:47 [INFO ] 🔧 BOOTSTRAPPING ENVIRONMENT...
+2026-05-14 23:27:47 [INFO ] 🚀 Starting configuration load from: config/config.yaml
+2026-05-14 23:27:47 [INFO ] 🚀 Starting configuration load from: config/config.yaml
+2026-05-14 23:27:47 [INFO ]   📂 Reading YAML config file...
+2026-05-14 23:27:47 [INFO ]   🔍 Validating base structure...
+2026-05-14 23:27:47 [INFO ]   🔍 Validating indicator mappings...
+2026-05-14 23:27:47 [INFO ]   🔗 Validating layer dependencies...
+2026-05-14 23:27:47 [INFO ]   ⚙️ Applying default values...
+2026-05-14 23:27:48 [INFO ]   🔄 Resolving dynamic values...
+2026-05-14 23:27:48 [INFO ] 🎉 Configuration loaded and validated successfully!
+2026-05-14 23:27:48 [INFO ] ==================================================
+2026-05-14 23:27:48 [INFO ] 🚀 STARTING PIPELINE: WORLDBANK-DATA-PIPELINE
+2026-05-14 23:27:48 [INFO ] 🆔 RUN ID: run_20260514_232748
+2026-05-14 23:27:48 [INFO ] ==================================================
+2026-05-14 23:27:48 [INFO ] 🥉 Executing Layer: Bronze
+2026-05-14 23:27:48 [INFO ]   📥 Extraction: Country Metadata
+2026-05-14 23:27:48 [INFO ]     🌍 Fetching master list from World Bank API...
+2026-05-14 23:27:48 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=1
+2026-05-14 23:27:50 [DEBUG]     ⬇️ Fetched page 1 with 50 records.
+2026-05-14 23:27:50 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=2
+2026-05-14 23:27:50 [DEBUG]     ⬇️ Fetched page 2 with 50 records.
+2026-05-14 23:27:50 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=3
+2026-05-14 23:27:51 [DEBUG]     ⬇️ Fetched page 3 with 50 records.
+2026-05-14 23:27:51 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=4
+2026-05-14 23:27:51 [DEBUG]     ⬇️ Fetched page 4 with 50 records.
+2026-05-14 23:27:51 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=5
+2026-05-14 23:27:52 [DEBUG]     ⬇️ Fetched page 5 with 50 records.
+2026-05-14 23:27:52 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=6
+2026-05-14 23:27:52 [DEBUG]     ⬇️ Fetched page 6 with 46 records.
+2026-05-14 23:27:53 [DEBUG]     📡 Requesting URL: https://api.worldbank.org/v2/country?format=json&page=7
+2026-05-14 23:27:53 [DEBUG]     ⚠️ Parsed response contains no data (empty records).
+2026-05-14 23:27:53 [DEBUG]     🏁 Reached end of pagination at page 6.
+2026-05-14 23:27:53 [INFO ]     🧩 Consolidated total of 296 metadata records.
+2026-05-14 23:27:53 [INFO ]     ✅ Successfully extracted metadata for 296 countries.
+2026-05-14 23:27:53 [INFO ]     ⏱️ Task 'Extraction' completed in 5.59s.
+2026-05-14 23:27:53 [INFO ]   💾 Save: Country Metadata Bronze
+2026-05-14 23:27:53 [DEBUG]     📦 Target: Country Metadata Bronze | Mode: append | Strategy: versioned_file
+2026-05-14 23:27:54 [DEBUG]     ✅ Saved versioned file: data/bronze/country_metadata/wdi_country_metadata_20260514_232753.parquet
+2026-05-14 23:27:54 [INFO ]     📊 Processed 296 rows for Country Metadata Bronze.
+2026-05-14 23:27:54 [INFO ]     ⏱️ Task 'Save Country Metadata Bronze' completed in 0.42s.
+2026-05-14 23:27:54 [INFO ]   📥 Extraction: Indicators
+2026-05-14 23:27:54 [DEBUG]     ♻️ Reusing country list from in-memory metadata.
+2026-05-14 23:27:54 [INFO ]     📍 Filtered metadata down to 217 custom countries.
+2026-05-14 23:27:54 [DEBUG]     🧠 Dynamic mode: ON. Calculated optimal chunk size: 55
+2026-05-14 23:27:54 [INFO ]     ✂️ Split 217 countries into 4 chunk(s).
+2026-05-14 23:27:54 [INFO ]     ⚡ Running in parallel mode with 4 workers...
+2026-05-14 23:28:29 [ERROR] 💥 Fatal pipeline error: `glue` failed in `formatter_glue` on:
+
+ chr "{get_indent(2)}⚠️ Failed request with status: {status_code(response)} | URL: {url}"
+
+Raw error message:
+
+Failed to evaluate glue component {get_indent(2)}
+Caused by error in `get_indent()`:
+! no se pudo encontrar la función "get_indent"
+
+Please consider using another `log_formatter` or `skip_formatter` on strings with curly braces.
