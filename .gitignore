@@ -1,7 +1,5 @@
 renv/library/
 .env
-data/raw/
-data/processed/
 data/
 logs/
 manifests/
