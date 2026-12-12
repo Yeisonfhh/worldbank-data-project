@@ -18,7 +18,7 @@
 project:
   name: "worldbank-data-pipeline"
   version: "1.0.0"
-  environment: "dev"        # dev | qa | prod
+  environment: "prod"        # dev | qa | prod
   owner: "data-team"
 
 # =========================================
@@ -38,7 +38,7 @@ sources:
 
     request:
       per_page: 1000        # Records per request
-      timeout: 30           # Request timeout in seconds
+      timeout: 30           # Timeout per request attempt; transient failures are retried
       retries: 3            # Retry attempts
       retry_backoff: 2      # Backoff multiplier
 
@@ -136,8 +136,8 @@ execution:
   # 🔹 Chunking for API efficiency
   chunking:
     enabled: true
-    dynamic_mode: true  # 👈 TRUE: calcula según workers | FALSE: usa chunk_size (50)
-    chunk_size: 50
+    dynamic_mode: true  # Ajusta lotes a workers, limitado por chunk_size.
+    chunk_size: 55          # Maximum countries per API request batch
 
   # 🔹 Parallel processing
   parallelism:
@@ -156,6 +156,7 @@ execution:
 storage:
   path: "data"             # Base folder
   format: "parquet"         # parquet | csv
+  require_matching_manifest: true
 
   # 💡 NEW: Centralized definition of folder/dataset names
   datasets:

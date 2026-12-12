@@ -16,6 +16,12 @@ library(glue)
 # -----------------------------------------
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
+generate_run_id <- function() {
+  timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
+  random_suffix <- gsub("[^A-Za-z0-9]", "", basename(tempfile(pattern = "run-")))
+  paste0("run_", timestamp, "_", random_suffix)
+}
+
 # -----------------------------------------
 # 🔹 Split vector into chunks
 # -----------------------------------------

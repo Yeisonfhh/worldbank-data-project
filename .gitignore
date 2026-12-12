@@ -2,5 +2,11 @@ renv/library/
 .env
 data/raw/
 data/processed/
-.Rproj.user
+data/
+logs/
+manifests/
+.RData
 .Rhistory
+*.tmp
+*.backup-*
+.Rproj.user

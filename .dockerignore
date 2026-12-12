@@ -1,0 +1,11 @@
+.git/
+.Rproj.user/
+.RData
+.Rhistory
+.env
+data/
+logs/
+manifests/
+output/
+renv/library/
+renv/staging/

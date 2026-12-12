@@ -9,86 +9,10 @@
 # - Return raw data for Bronze layer
 # =========================================
 
-library(httr)
-library(jsonlite)
 library(dplyr)
 library(purrr)
 library(glue)
 # progressr se carga condicionalmente abajo para el paralelismo
-
-# -----------------------------------------
-# 📦 Fetch a single API page safely
-# -----------------------------------------
-fetch_page <- function(url, retries, timeout_sec) {
-  
-  # 🚀 OPTIMIZACIÓN: Reducimos el sleep artificial. 
-  # Confiamos en RETRY para manejar límites reales de la API.
-  Sys.sleep(0.05) 
-  
-  log_debug("{get_indent(2)}📡 Requesting URL: {url}")
-  
-  response <- RETRY(
-    "GET",
-    url,
-    times = retries,
-    terminate_on = c(400, 401, 403, 404),
-    pause_min = 1,
-    pause_cap = 8,
-    timeout(timeout_sec)
-  )
-  
-  if (status_code(response) != 200) {
-    log_warn("{get_indent(2)}⚠️ Failed request with status: {status_code(response)} | URL: {url}")
-    return(tibble())
-  }
-  
-  content_text <- content(response, as = "text", encoding = "UTF-8")
-  parsed <- fromJSON(content_text, flatten = TRUE)
-  
-  # World Bank API returns metadata in [[1]] and data in [[2]]
-  data <- parsed[[2]]
-  
-  if (is.null(data) || !inherits(data, "data.frame") || nrow(data) == 0) {
-    log_debug("{get_indent(2)}⚠️ Parsed response contains no data (empty records).")
-    return(tibble())
-  }
-  
-  as_tibble(data)
-}
-
-# -----------------------------------------
-# 🌍 Get all countries from World Bank safely
-# -----------------------------------------
-get_all_countries <- function(api_config) {
-  
-  log_info("{get_indent(2)}🌍 Fetching master list from World Bank API...")
-  page <- 1
-  all_pages <- list()
-  
-  repeat {
-    url <- glue("{api_config$base_url}country?format={api_config$format}&page={page}")
-    data <- fetch_page(URLencode(url), api_config$request$retries, api_config$request$timeout)
-    
-    if (nrow(data) == 0) {
-      log_debug("{get_indent(2)}🏁 Reached end of pagination at page {page - 1}.")
-      break
-    }
-    
-    log_debug("{get_indent(2)}⬇️ Fetched page {page} with {nrow(data)} records.")
-    all_pages[[page]] <- data
-    page <- page + 1
-  }
-  
-  if (length(all_pages) == 0) {
-    log_warn("{get_indent(2)}⚠️ No metadata fetched from the API.")
-    return(tibble())
-  }
-  
-  final_data <- bind_rows(all_pages)
-  log_info("{get_indent(2)}🧩 Consolidated total of {nrow(final_data)} metadata records.")
-  
-  return(final_data)
-}
 
 # -----------------------------------------
 # 🌍 Get countries to process
@@ -121,81 +45,131 @@ get_countries_for_run <- function(config, in_memory_metadata = NULL) {
   return(final_countries)
 }
 
-# -----------------------------------------
-# 📥 Extract one country + one indicator
-# -----------------------------------------
-extract_country_indicator <- function(country_code, indicator_code, config) {
-  
-  api <- get_api_config(config)
-  dr <- get_date_range(config)
-  
-  log_debug("{get_indent(2)}📥 Fetching Country: {country_code} | Indicator: {indicator_code}")
-  
-  page <- 1
-  all_pages <- list()
-  
-  repeat {
-    url <- build_wb_url( # Comes from utils.R
-      base_url = api$base_url,
-      country = country_code,
-      indicator = indicator_code,
-      start = dr$start,
-      end = dr$end,
-      format = api$format,
-      per_page = api$request$per_page,
-      page = page
-    )
-    
-    data <- fetch_page(url, api$request$retries, api$request$timeout)
-    
-    if (nrow(data) == 0) break
-    
-    log_debug("{get_indent(2)}⬇️ Retrieved page {page} for {country_code}-{indicator_code} ({nrow(data)} records).")
-    all_pages[[page]] <- data
-    page <- page + 1
-  }
-  
-  if (length(all_pages) == 0) return(tibble())
-  bind_rows(all_pages)
+# Split oversized batches and bound retries of transient gateway failures.
+fetch_indicator_chunk_with_fallback <- function(
+  country_chunk,
+  indicator_code,
+  config,
+  fetch_fn = extract_country_indicator,
+  fallback_depth = 0L,
+  retry_events = NULL
+) {
+  country_batch <- paste(country_chunk, collapse = ";")
+  result <- tryCatch(
+    fetch_fn(country_batch, indicator_code, config),
+    error = function(error) {
+      message <- conditionMessage(error)
+      request_too_large <- grepl(
+        "status (413|414)",
+        message,
+        ignore.case = TRUE
+      )
+      transient_gateway_failure <- grepl(
+        "status (502|503|504)|Timeout was reached|timed out|Failed to connect|Could not resolve",
+        message,
+        ignore.case = TRUE
+      )
+      retry_failed_chunks <- isTRUE(config$features$auto_retry_failed_chunks %||% TRUE)
+      should_split <- request_too_large ||
+        (retry_failed_chunks && transient_gateway_failure && fallback_depth < 5L)
+
+      if (!should_split || length(country_chunk) <= 1L) {
+        stop(error)
+      }
+
+      smaller_chunks <- split_into_chunks(country_chunk, ceiling(length(country_chunk) / 2))
+      warning_message <- paste0(
+        paste(rep("  ", 2L), collapse = ""),
+        "⚠️ Request failed for ",
+        length(country_chunk),
+        " countries (",
+        message,
+        "); retrying as ",
+        length(smaller_chunks),
+        " smaller batches."
+      )
+      if (is.null(retry_events)) {
+        log_warn(warning_message)
+      } else {
+        retry_events$messages <- c(retry_events$messages, warning_message)
+      }
+      bind_rows(lapply(smaller_chunks, function(smaller_chunk) {
+        fetch_indicator_chunk_with_fallback(
+          smaller_chunk,
+          indicator_code,
+          config,
+          fetch_fn = fetch_fn,
+          fallback_depth = fallback_depth + 1L,
+          retry_events = retry_events
+        )
+      }))
+    }
+  )
+
+  result
 }
 
 # -----------------------------------------
 # 📦 Extract one chunk using BATCHING (Optimized)
 # -----------------------------------------
-extract_chunk <- function(country_chunk, config) {
-  
-  indicator_codes <- resolve_indicator_codes(config)
-  results <- list()
-  idx <- 1
-  
-  # 🚀 BATCHING: "PER;BRA;CHL;..." (La API interpreta ';' como un 'OR')
-  country_batch_string <- paste(country_chunk, collapse = ";")
-  
-  log_debug("{get_indent(2)}📦 Batching {length(country_chunk)} countries into one request.")
-  
-  for (indicator_code in indicator_codes) {
-    
-    # Una sola llamada para el lote de países
-    raw <- extract_country_indicator(country_batch_string, indicator_code, config)
-    
-    if (nrow(raw) > 0) {
-      # Al usar Batching, la API nos devuelve el ISO de cada país en 'countryiso3code'
-      raw <- raw %>%
-        mutate(
-          source = "worldbank",
-          indicator_requested = indicator_code,
-          extracted_at = Sys.time(),
-          run_id = config$runtime$run_id
-        )
-      
-      results[[idx]] <- raw
-      idx <- idx + 1
-    }
+extract_indicator_chunk <- function(country_chunk, indicator_code, config, retry_events = NULL) {
+  log_debug(
+    "{get_indent(2)}📦 Requesting {length(country_chunk)} countries for indicator {indicator_code}."
+  )
+  raw <- fetch_indicator_chunk_with_fallback(
+    country_chunk,
+    indicator_code,
+    config,
+    retry_events = retry_events
+  )
+
+  if (nrow(raw) == 0L) {
+    return(tibble())
   }
-  
-  if (length(results) == 0) return(tibble())
-  
-  bind_rows(results)
+
+  raw %>%
+    mutate(
+      source = "worldbank",
+      indicator_requested = indicator_code,
+      extracted_at = Sys.time(),
+      run_id = config$runtime$run_id
+    )
+}
+
+extract_chunk <- function(country_chunk, config) {
+  indicator_codes <- resolve_indicator_codes(config)
+  retry_events <- new.env(parent = emptyenv())
+  retry_events$messages <- character()
+  result <- bind_rows(lapply(indicator_codes, function(indicator_code) {
+    extract_indicator_chunk(country_chunk, indicator_code, config, retry_events)
+  }))
+  attr(result, "retry_messages") <- retry_events$messages
+  result
+}
+
+# Keep calculated dynamic chunks within the configured maximum request size.
+split_countries_for_requests <- function(countries, exec) {
+  if (length(countries) == 0) return(list())
+  if (!isTRUE(exec$chunking_enabled)) return(list(countries))
+
+  max_chunk_size <- as.integer(exec$chunk_size)
+  if (length(max_chunk_size) != 1L || is.na(max_chunk_size) || max_chunk_size < 1L) {
+    stop("Configured chunk_size must be a positive integer.")
+  }
+
+  chunk_size <- max_chunk_size
+  if (isTRUE(exec$dynamic_mode) && isTRUE(exec$parallel_enabled)) {
+    workers <- as.integer(exec$workers)
+    if (length(workers) != 1L || is.na(workers) || workers < 1L) {
+      stop("Configured parallel workers must be a positive integer.")
+    }
+    chunk_size <- min(max_chunk_size, ceiling(length(countries) / workers))
+    log_debug("{get_indent(2)}🧠 Dynamic chunk size: {chunk_size} (configured maximum: {max_chunk_size}).")
+  } else {
+    log_debug("{get_indent(2)}📋 Using configured maximum chunk size: {chunk_size}.")
+  }
+
+  split_into_chunks(countries, chunk_size)
 }
 
 # -----------------------------------------
@@ -217,22 +191,7 @@ extract_data <- function(config, country_metadata = NULL) {
   exec <- get_execution_config(config)
   
   # --- 🧠 LÓGICA DE DECISIÓN DE CHUNKS ---
-  chunks <- if (isTRUE(exec$chunking_enabled)) {
-    
-    final_chunk_size <- exec$chunk_size
-    
-    # Si el modo dinámico está ON y hay paralelismo, recalculamos matemáticamente
-    if (isTRUE(exec$dynamic_mode) && isTRUE(exec$parallel_enabled)) {
-      final_chunk_size <- ceiling(length(countries) / exec$workers)
-      log_debug("{get_indent(2)}🧠 Dynamic mode: ON. Calculated optimal chunk size: {final_chunk_size}")
-    } else {
-      log_debug("{get_indent(2)}📋 Dynamic mode: OFF. Using fixed chunk size from config: {final_chunk_size}")
-    }
-    
-    split_into_chunks(countries, final_chunk_size)
-  } else {
-    list(countries)
-  }
+  chunks <- split_countries_for_requests(countries, exec)
   
   log_info("{get_indent(2)}✂️ Split {length(countries)} countries into {length(chunks)} chunk(s).")
   
@@ -250,23 +209,31 @@ extract_data <- function(config, country_metadata = NULL) {
     }
     
     # 💡 LÓGICA INTELIGENTE: Barra de progreso para el paralelismo
+    previous_plan <- future::plan()
+    on.exit(future::plan(previous_plan), add = TRUE)
     future::plan(future::multisession, workers = exec$workers)
     
     progressr::with_progress({
       p <- progressr::progressor(steps = length(chunks))
       
-      results <- furrr::future_map(
+      results <- furrr::future_map2(
         chunks,
-        function(chk) {
-          res <- extract_chunk(chk, config)
-          p() # Enviamos la señal a la barra de progreso maestra
-          return(res)
+        seq_along(chunks),
+        function(country_chunk, chunk_index) {
+          result <- extract_chunk(country_chunk, config)
+          p(message = sprintf("Completed country chunk %d of %d", chunk_index, length(chunks)))
+          result
         },
-        .options = furrr::furrr_options(seed = TRUE)
+        .options = furrr::furrr_options(
+          seed = TRUE,
+          scheduling = 1,
+          stdout = TRUE,
+          conditions = "condition"
+        )
       )
     })
     
-    future::plan(future::sequential) # Reset plan when done
+    future::plan(previous_plan)
     log_info("{get_indent(2)}🤝 Completed parallel processing.")
     
   } else {
@@ -279,6 +246,15 @@ extract_data <- function(config, country_metadata = NULL) {
     })
   }
   
+  for (chunk_index in seq_along(results)) {
+    retry_messages <- attr(results[[chunk_index]], "retry_messages")
+    if (length(retry_messages) > 0L) {
+      for (retry_message in retry_messages) {
+        log_warn("{get_indent(2)}[Chunk {chunk_index}/{length(results)}] {retry_message}")
+      }
+    }
+    attr(results[[chunk_index]], "retry_messages") <- NULL
+  }
   final_df <- bind_rows(results)
   
   # Cierre del bloque con la medición de tiempo en indentación 2

@@ -1,6 +1,6 @@
 # 🌍 World Bank Data ETL Pipeline (R)
 
-![R Version](https://img.shields.io/badge/R-4.1.0%2B-blue) ![Architecture](https://img.shields.io/badge/Architecture-Medallion-gold) ![License](https://img.shields.io/badge/License-MIT-green)
+![R Version](https://img.shields.io/badge/R-4.5.3-blue) ![Architecture](https://img.shields.io/badge/Architecture-Medallion-gold)
 
 A robust, config-driven ETL pipeline built in R, implementing a **Medallion Architecture** to extract, transform, and load global economic indicators from the World Bank API.
 
@@ -9,11 +9,12 @@ A robust, config-driven ETL pipeline built in R, implementing a **Medallion Arch
 ## ✨ Key Features
 
 -   **🏗️ Medallion Architecture:** Decoupled data layers (`Bronze` ➔ `Silver` ➔ `Gold`) ensuring data lineage and independent execution.
--   **⚙️ Config-Driven Execution:** The entire pipeline logic (indicators, countries, dates, layers) is governed by a single `config.yaml`. Zero code changes required for scaling.
+-   **⚙️ Config-Driven Execution:** Data scope, indicator mappings, storage, and execution settings are governed by `config.yaml`; adding a new source or unsupported behavior may require code changes.
 -   **🧠 Smart I/O Engine:** Dynamically detects if a layer should be saved as a single `versioned_file` or a partitioned `dataset` via Apache Arrow.
 -   **⚡ Parallel Processing:** Asynchronous API extraction powered by `furrr` + `future` to bypass pagination bottlenecks.
--   **🛡️ Idempotent & Fault-Tolerant:** Automatically recovers missing in-memory data by reading the latest state from disk. Handles API rate limits with polite retries (`httr::RETRY`).
--   **📊 Production Logging:** Dual-stream logging (Console + `.log` files) tracking data loss, execution time, and exact rows processed.
+-   **🛡️ Recoverable execution:** Silver and Gold reuse successful outputs only when configuration and runtime-code fingerprints match. Legacy manifests remain readable with a warning because they lack code provenance.
+-   **📊 Operational Logging:** Dual-stream logging (Console + `.log` files) tracking stage activity, quality counts, and row volumes.
+-   **🧾 Run manifests:** Record configuration fingerprints, software versions, stage state, durations, and output locations.
 -   **📚 Auto-Documentation:** Automatically generates a dynamic Markdown data dictionary based on the active configuration upon successful pipeline execution.
 
 ------------------------------------------------------------------------
@@ -33,8 +34,8 @@ graph LR
 
 | Layer | Storage Strategy | Description |
 |------------------------|------------------------|------------------------|
-| 🟤 Bronze | `versioned_file` | Raw API JSON responses flattened and preserved as-is with a timestamped filename. |
-| ⚪ Silver | `partitioned_dataset` | Cleaned data, standardized ISO codes, semantically mapped indicators, and partitioned by year. |
+| 🟤 Bronze | `versioned_file` | API records parsed from JSON and stored with extraction metadata in a timestamped Parquet file. The original response body is not retained. |
+| ⚪ Silver | `partitioned_dataset` | Cleaned data, standardized ISO codes, and semantically mapped indicators. Physical partitioning is optional and controlled by `storage.partitioning`. |
 | 🟡 Gold | `partitioned_dataset` | Final analytics tables: Indicators are pivoted into columns, ready for BI dashboards. |
 
 **Example Gold Output (Pivoted for BI):**
@@ -52,8 +53,8 @@ graph LR
 .
 ├── config/
 │   └── config.yaml              # ⚙️ Master Configuration (API limits, Storage rules, Semantic Mappings)
-├── data/                        # 🗄️ Medallion Data Lake (Gitignored for data security)
-│   ├── bronze/                  # 🥉 Bronze Layer: Raw API JSON snapshots & historical landing
+├── data/                        # 🗄️ Medallion Data Lake (exclude from Docker context; migrate existing tracked files)
+│   ├── bronze/                  # 🥉 Bronze Layer: Parsed API records with extraction metadata (not raw JSON bodies)
 │   ├── silver/                  # 🥈 Silver Layer: Cleansed, typed, and standardized records
 │   └── gold/                    # 🥇 Gold Layer: Business-ready, pivoted panel data for BI/ML
 ├── docs/                        # 📖 Auto-Generated Documentation
@@ -63,14 +64,22 @@ graph LR
 │   └── pipeline.R               # 🕸️ Orchestration Engine (Binds Extract, Transform & Load layers)
 ├── R/                           # 🧠 Core Source Code Modules
 │   ├── config.R                 # 🧩 Configuration Parser & Dependency Validator
-│   ├── extract.R                # 🌐 Robust API Extractor (Parallel execution & intelligent batching)
-│   ├── transform.R              # 💎 Data Transformation Engine (dplyr/tidyr data wrangling)
+│   ├── worldbank_client.R       # 🌐 HTTP client, response parsing, and pagination
+│   ├── extract.R                # 📥 Scope selection, batching, and parallel orchestration
+│   ├── transform_indicators.R   # 💎 Indicator standardization and Gold pivot
+│   ├── transform_metadata.R     # 🗺️ Country dimension transformations
 │   ├── load.R                   # 📦 Smart I/O Loader (Apache Arrow Parquet persistence)
 │   ├── logging.R                # 📡 Custom Logger (Dual-mode console/file & performance metrics)
 │   ├── utils.R                  # 🛠️ Helper Utilities (URL builders, date handlers & safe parsing)
+│   ├── quality.R                # 📊 Quality metrics
+│   ├── run_manifest.R           # 🧾 Run manifests and recovery metadata
 │   └── generate_dictionary.R    # ✨ Automated Dictionary Generator (YAML to Markdown compiler)
+├── tests/testthat/              # 🧪 Unit tests using local fixtures
+├── .github/workflows/ci.yml     # ✅ Windows CI test job
+├── docker/Dockerfile            # 🐳 Container definition
 ├── renv.lock                    # 🔒 Reproducible R Environment (Strict dependency lockfile)
 ├── run_pipeline.R               # ▶️ Master Entry Point (The trigger script to execute the pipeline)
+├── run_project.bat              # ▶️ Windows command-line launcher
 └── README.md                    # 🗺️ Project Overview & Quick Start Instructions
 ```
 
@@ -78,7 +87,9 @@ graph LR
 
 ## 🛠️ Configuration Strategy
 
-The pipeline is completely decoupled from the data scope. You can add new countries, change the date range, or add new economic indicators just by editing the `config.yaml`.
+For supported World Bank indicators, you can change countries, date ranges, and indicator mappings in `config.yaml` without changing transformation code.
+
+The extractor currently constructs its World Bank endpoints and pagination parameter in code, and layer execution order remains Bronze → Silver → Gold. `features.auto_retry_failed_chunks` controls whether transient gateway failures trigger smaller country batches. Caching, schema evolution, and range checks are not implemented yet; enabling range checks is rejected during configuration validation.
 
 **Example:** Adding a new indicator is as simple as updating the YAML mapping:
 
@@ -97,7 +108,7 @@ The pipeline is completely decoupled from the data scope. You can add new countr
 
 ### 1. Prerequisites
 
--   R (version 4.1.0 or higher recommended)
+-   R 4.5.3 (version recorded in `renv.lock` and used by the container)
 -   Git
 
 ### 2. Setup Environment
@@ -121,6 +132,39 @@ Execute the main entry point to trigger the end-to-end process:
 
 ``` r
 source("run_pipeline.R")
+```
+
+From the command line, the pipeline can run all configured layers or one or more independent layers:
+
+``` bash
+Rscript run_pipeline.R
+Rscript run_pipeline.R --layers=silver
+Rscript run_pipeline.R --layers=gold
+Rscript run_pipeline.R --layers=bronze,silver,gold --config=config/config.yaml
+```
+
+Silver and Gold can recover their inputs from the latest successful manifest with matching configuration and code fingerprints. A changed config or processing code requires a new compatible upstream run; legacy manifests without code fingerprints are accepted with a warning. Bronze remains a separate extraction stage and is not executed when Silver or Gold are selected alone.
+
+### Run the container with persistent outputs (PowerShell)
+
+Mount host directories so datasets, logs, and manifests survive container removal. This example uses a separate `output/` directory and does not overwrite the repository's existing `data/` files:
+
+``` powershell
+New-Item -ItemType Directory -Force .\output\data, .\output\logs, .\output\manifests
+docker build --tag worldbank-data-pipeline .
+docker run --rm `
+  --mount "type=bind,source=$((Get-Location).Path)\output\data,target=/app/data" `
+  --mount "type=bind,source=$((Get-Location).Path)\output\logs,target=/app/logs" `
+  --mount "type=bind,source=$((Get-Location).Path)\output\manifests,target=/app/manifests" `
+  worldbank-data-pipeline
+```
+
+### Tests
+
+The test suite uses local fixtures and temporary directories; it does not call the World Bank API:
+
+``` bash
+Rscript tests/testthat.R
 ```
 
 ------------------------------------------------------------------------
@@ -148,19 +192,17 @@ The pipeline provides rich, real-time feedback on data movement, layer transitio
 | Data Wrangling & Functional | `dplyr`, `tidyr`, `purrr` | High-performance data transformation, complex pivoting (Bronze ➡️ Gold), and functional iteration. |
 | I/O & Big Data Storage | `arrow`, `yaml`, `glue` | Blazing-fast Apache Arrow Parquet serialization, dynamic configuration parsing, and string interpolation. |
 | Network & API Extraction | `httr`, `jsonlite` | Robust HTTP request handling, pagination logic, and seamless JSON-to-dataframe flattening. |
-| Concurrency & Parallelism | `future`, `furrr` | Asynchronous multisession execution to bypass API bottlenecks and slash extraction times by up to 80%. |
+| Concurrency & Parallelism | `future`, `furrr` | Optional asynchronous multisession extraction. Parallelism should be benchmarked before production use. |
 | Telemetry & Reporting | `logger`, `knitr` | Enterprise-grade execution logging (console/file) and dynamic Markdown rendering for autonomous documentation. |
 
 ------------------------------------------------------------------------
 
-## 🚀 Roadmap (Future Enhancements)
+## 🚧 Production-readiness gaps
 
-While the core pipeline is fully functional, this project is continuously evolving. Planned features include:
-
--   [ ] **CI/CD Pipeline:** Integrate GitHub Actions to automatically run tests and generate documentation on every push.
--   [ ] **Unit Testing:** Implement `testthat` to validate data transformations and ensure API mock responses behave as expected.
--   [ ] **Data Quality Checks:** Add `pointblank` or `assertr` in the Silver layer to drop rows that do not meet strict schema validations.
--   [ ] **Containerization:** Wrap the execution environment in a Docker container to bypass `renv` setup times and guarantee OS-level reproducibility.
+-   [ ] Add end-to-end integration tests for a complete Bronze → Silver → Gold run using mocked HTTP responses.
+-   [ ] Add key-based data contracts and persist rejected records for review.
+-   [ ] Exercise container builds and the GitHub Actions workflow in the target deployment environment.
+-   [ ] Define operational alerting, retention, backup, and recovery procedures for manifests and datasets.
 
 ------------------------------------------------------------------------
 
@@ -178,7 +220,7 @@ Contributions are what make the open-source community such an amazing place to l
 
 ## 📜 License
 
-Distributed under the MIT License. See `LICENSE` for more information.
+No license file is currently included, so the repository does not yet declare a distribution license.
 
 ------------------------------------------------------------------------
 

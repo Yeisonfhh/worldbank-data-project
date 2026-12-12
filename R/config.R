@@ -47,6 +47,7 @@ load_config <- function(path = "config/config.yaml") {
     
     log_info("{get_indent(1)}🔄 Resolving dynamic values...")
     config <- resolve_dynamic_values(config)
+    attr(config, "config_fingerprint") <- unname(tools::md5sum(path))
     
     log_info("🎉 Configuration loaded and validated successfully!")
     
@@ -82,6 +83,18 @@ validate_config <- function(config) {
     log_error("❌ {msg}")
     stop(msg)
   }
+
+  country_filters <- config$scope$countries$filters %||% list()
+  regions <- normalize_country_regions(country_filters$regions)
+  if (length(regions) > 0L && config$scope$countries$mode != "all") {
+    stop("scope.countries.filters.regions is supported only when scope.countries.mode is 'all'.")
+  }
+  country_filters$regions <- regions
+  config$scope$countries$filters <- country_filters
+
+  if (isTRUE(config$data_quality$checks$ranges)) {
+    stop("data_quality.checks.ranges is not implemented; set it to false.")
+  }
   
   if (!(config$storage$format %in% c("parquet", "csv"))) {
     msg <- "Invalid storage.format. Use 'parquet' or 'csv'."
@@ -108,6 +121,18 @@ validate_indicator_mappings <- function(config) {
   }
   
   return(config)
+}
+
+# Normalize the YAML representation of the country-region sequence.
+normalize_country_regions <- function(regions) {
+  regions <- regions %||% character()
+  if (is.list(regions) && length(regions) == 0L) {
+    return(character())
+  }
+  if (!is.character(regions) || anyNA(regions) || any(!nzchar(trimws(regions)))) {
+    stop("scope.countries.filters.regions must be a character vector of non-empty region names.")
+  }
+  unique(trimws(regions))
 }
 
 # -----------------------------------------
@@ -154,6 +179,7 @@ apply_defaults <- function(config) {
   
   config$storage$path <- config$storage$path %||% "data/"
   config$storage$format <- config$storage$format %||% "parquet"
+  config$storage$require_matching_manifest <- config$storage$require_matching_manifest %||% TRUE
   
   config$storage$naming$convention <- config$storage$naming$convention %||%
     "{source}_{entity}_{layer}_{timestamp}"
@@ -181,7 +207,7 @@ resolve_dynamic_values <- function(config) {
   }
   
   config$runtime <- list(
-    run_id = paste0("run_", format(Sys.time(), "%Y%m%d_%H%M%S")),
+    run_id = generate_run_id(),
     run_date = Sys.Date(),
     run_time = Sys.time()
   )
@@ -193,6 +219,9 @@ resolve_dynamic_values <- function(config) {
 # 🔗 Resolve indicator codes
 # -----------------------------------------
 resolve_indicator_codes <- function(config) {
+  if (config$scope$indicators$mode == "all") {
+    return(unname(sapply(config$mappings$indicators, function(mapping) mapping$code)))
+  }
   sapply(config$scope$indicators$list, function(key) {
     config$mappings$indicators[[key]]$code
   })
@@ -243,6 +272,28 @@ get_countries_from_config <- function(config, countries_df = NULL) {
     }
     
     df <- countries_df
+    regions <- normalize_country_regions(config$scope$countries$filters$regions)
+
+    if (length(regions) > 0L) {
+      if (!"region.value" %in% names(df)) {
+        stop("Country metadata is missing 'region.value', required by scope.countries.filters.regions.")
+      }
+
+      available_regions <- unique(as.character(df$region.value))
+      available_regions <- setdiff(available_regions[!is.na(available_regions)], "Aggregates")
+      unknown_regions <- setdiff(unique(trimws(regions)), available_regions)
+      if (length(unknown_regions) > 0L) {
+        stop(
+          paste0(
+            "Unknown country region(s): ",
+            paste(unknown_regions, collapse = ", "),
+            "."
+          )
+        )
+      }
+
+      df <- df %>% filter(region.value %in% regions)
+    }
     
     if (isTRUE(config$scope$countries$filters$exclude_aggregates)) {
       if ("region.value" %in% names(df)) {
@@ -255,61 +306,6 @@ get_countries_from_config <- function(config, countries_df = NULL) {
   msg <- "Invalid countries.mode."
   log_error("❌ {msg}")
   stop(msg)
-}
-
-# -----------------------------------------
-# 📦 Get layer configuration
-# -----------------------------------------
-get_layer_config <- function(config, layer_name) {
-  layer <- config$layers[[layer_name]]
-  
-  if (is.null(layer)) {
-    msg <- paste("Layer not found in config:", layer_name)
-    log_error("❌ {msg}")
-    stop(msg)
-  }
-  
-  return(layer)
-}
-
-# -----------------------------------------
-# 💾 Build storage path
-# -----------------------------------------
-build_storage_path <- function(config, layer_name, entity) {
-  glue("{config$storage$path}{layer_name}/{entity}/")
-}
-
-# -----------------------------------------
-# 🕒 Generate timestamp
-# -----------------------------------------
-generate_timestamp <- function(config) {
-  format(Sys.time(), config$storage$naming$timestamp_format)
-}
-
-# -----------------------------------------
-# 🏷️ Build file name
-# -----------------------------------------
-build_file_name <- function(config, layer_name, entity, source_name = "worldbank", ext = "parquet") {
-  timestamp <- generate_timestamp(config)
-  template <- config$storage$naming$convention
-  
-  name <- template
-  name <- gsub("\\{source\\}", source_name, name)
-  name <- gsub("\\{entity\\}", entity, name)
-  name <- gsub("\\{layer\\}", layer_name, name)
-  name <- gsub("\\{timestamp\\}", timestamp, name)
-  
-  paste0(name, ".", ext)
-}
-
-# -----------------------------------------
-# 📐 Get partition columns
-# -----------------------------------------
-get_partition_columns <- function(config) {
-  if (isTRUE(config$storage$partitioning$enabled)) {
-    return(config$storage$partitioning$columns)
-  }
-  return(NULL)
 }
 
 # -----------------------------------------
