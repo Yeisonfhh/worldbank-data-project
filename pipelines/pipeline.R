@@ -51,8 +51,7 @@ run_pipeline <- function(config_path = "config/config.yaml", layers = NULL) {
   raw_config <- yaml::read_yaml(config_path)
   init_logger(raw_config)
 
-  log_info("BOOTSTRAPPING ENVIRONMENT...")
-  log_info("Starting configuration load from: {config_path}")
+  set_log_context(stage = "configuration")
   config <- load_config(config_path)
   selected_layers <- resolve_selected_layers(config, layers)
 
@@ -60,11 +59,9 @@ run_pipeline <- function(config_path = "config/config.yaml", layers = NULL) {
   manifest <- create_run_manifest(config, config_path, selected_layers)
   on.exit(release_run_lock(manifest), add = TRUE)
 
-  log_info("==================================================")
-  log_info("STARTING PIPELINE: {toupper(config$project$name)}")
-  log_info("RUN ID: {config$runtime$run_id}")
-  log_info("SELECTED LAYERS: {paste(selected_layers, collapse = ', ')}")
-  log_info("==================================================")
+  log_info(
+    "🚀 Starting {toupper(config$project$name)} | run_id={config$runtime$run_id} | layers={paste(selected_layers, collapse = ', ')}"
+  )
 
   active_stage <- "configuration"
   tryCatch({
@@ -75,9 +72,10 @@ run_pipeline <- function(config_path = "config/config.yaml", layers = NULL) {
 
     if ("bronze" %in% selected_layers) {
       active_stage <- "bronze"
+      set_log_context(stage = "bronze")
       manifest <- start_manifest_stage(manifest, "bronze")
       layer_start_time <- Sys.time()
-      log_step_start("Executing Layer: Bronze", emoji = "BRONZE", indent = 0)
+      log_step_start("Starting layer", indent = 0)
 
       if (isTRUE(config$scope$metadata$enabled)) {
         raw_metadata <- extract_metadata(config)
@@ -114,14 +112,15 @@ run_pipeline <- function(config_path = "config/config.yaml", layers = NULL) {
         extracted_rows = as.integer(nrow(raw_indicators)),
         metadata_rows = if (is.null(raw_metadata)) 0L else as.integer(nrow(raw_metadata))
       ))
-      log_execution_time(layer_start_time, context = "Bronze Layer", indent = 1)
+      log_execution_time(layer_start_time, context = "Layer", indent = 1)
     }
 
     if ("silver" %in% selected_layers) {
       active_stage <- "silver"
+      set_log_context(stage = "silver")
       manifest <- start_manifest_stage(manifest, "silver")
       layer_start_time <- Sys.time()
-      log_step_start("Executing Layer: Silver", emoji = "SILVER", indent = 0)
+      log_step_start("Starting layer", indent = 0)
 
       if (is.null(raw_indicators)) {
         raw_indicators <- load_latest_layer(
@@ -129,7 +128,7 @@ run_pipeline <- function(config_path = "config/config.yaml", layers = NULL) {
         )
       }
       if (nrow(raw_indicators) == 0) {
-        stop("Cannot transform Silver indicators: Bronze input is empty.")
+        stop("Cannot transform indicators: Bronze input is empty.")
       }
 
       clean_indicators <- transform_data(raw_indicators, config)
@@ -167,14 +166,15 @@ run_pipeline <- function(config_path = "config/config.yaml", layers = NULL) {
       manifest <- complete_manifest_stage(manifest, "silver", quality_metrics)
       suppressWarnings(rm(raw_indicators, raw_metadata))
       gc()
-      log_execution_time(layer_start_time, context = "Silver Layer", indent = 1)
+      log_execution_time(layer_start_time, context = "Layer", indent = 1)
     }
 
     if ("gold" %in% selected_layers) {
       active_stage <- "gold"
+      set_log_context(stage = "gold")
       manifest <- start_manifest_stage(manifest, "gold")
       layer_start_time <- Sys.time()
-      log_step_start("Executing Layer: Gold", emoji = "GOLD", indent = 0)
+      log_step_start("Starting layer", indent = 0)
 
       if (is.null(clean_indicators)) {
         clean_indicators <- load_latest_layer(
@@ -182,7 +182,7 @@ run_pipeline <- function(config_path = "config/config.yaml", layers = NULL) {
         )
       }
       if (nrow(clean_indicators) == 0) {
-        stop("Cannot build Gold indicators: Silver input is empty.")
+        stop("Cannot build indicators: Silver input is empty.")
       }
 
       gold_indicators <- build_gold(clean_indicators)
@@ -222,24 +222,26 @@ run_pipeline <- function(config_path = "config/config.yaml", layers = NULL) {
       ))
       suppressWarnings(rm(clean_indicators, clean_metadata))
       gc()
-      log_execution_time(layer_start_time, context = "Gold Layer", indent = 1)
+      log_execution_time(layer_start_time, context = "Layer", indent = 1)
     }
 
+    set_log_context(stage = "documentation")
     generate_data_dictionary(
       config_path = config_path,
       output_path = "docs/data_dictionary.md"
     )
+    set_log_context(stage = "completed")
     manifest <- finish_run_manifest(manifest, "success")
     log_execution_time(start_time, context = "Total Pipeline", indent = 0)
-    log_info("PIPELINE EXECUTED SUCCESSFULLY.")
-    log_info("Manifest: {attr(manifest, 'path')}")
-    log_info("==================================================")
+    log_info("✅ Pipeline completed successfully.")
+    log_info("📄 Run manifest: {attr(manifest, 'path')}")
 
     invisible(manifest)
 
   }, error = function(error) {
+    set_log_context(stage = active_stage)
     manifest <- fail_manifest_stage(manifest, active_stage, error$message)
-    log_error("Fatal pipeline error: {error$message}")
+    log_error("❌ Pipeline failed: {error$message}")
     stop(error)
   })
 }

@@ -114,7 +114,7 @@ fetch_indicator_chunk_with_fallback <- function(
 # -----------------------------------------
 extract_indicator_chunk <- function(country_chunk, indicator_code, config, retry_events = NULL) {
   log_debug(
-    "{get_indent(2)}📦 Requesting {length(country_chunk)} countries for indicator {indicator_code}."
+    "{get_indent(2)}📡 Requesting {length(country_chunk)} countries for indicator {indicator_code}."
   )
   raw <- fetch_indicator_chunk_with_fallback(
     country_chunk,
@@ -164,7 +164,7 @@ split_countries_for_requests <- function(countries, exec) {
       stop("Configured parallel workers must be a positive integer.")
     }
     chunk_size <- min(max_chunk_size, ceiling(length(countries) / workers))
-    log_debug("{get_indent(2)}🧠 Dynamic chunk size: {chunk_size} (configured maximum: {max_chunk_size}).")
+    log_debug("{get_indent(2)}⚙️ Dynamic chunk size: {chunk_size} (configured maximum: {max_chunk_size}).")
   } else {
     log_debug("{get_indent(2)}📋 Using configured maximum chunk size: {chunk_size}.")
   }
@@ -234,7 +234,7 @@ extract_data <- function(config, country_metadata = NULL) {
     })
     
     future::plan(previous_plan)
-    log_info("{get_indent(2)}🤝 Completed parallel processing.")
+    log_info("{get_indent(2)}✅ Parallel processing completed.")
     
   } else {
     log_info("{get_indent(2)}🚶 Running in sequential mode...")

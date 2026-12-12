@@ -170,8 +170,8 @@ storage:
 
   naming:
     # File name template for versioned files
-    # Available placeholders: {source}, {entity}, {layer}, {timestamp}
-    convention: "{source}_{entity}_{timestamp}"
+    # Available placeholders: {source}, {entity}, {layer}, {timestamp}, {run_id}
+    convention: "{source}_{entity}_{run_id}"
     timestamp_format: "%Y%m%d_%H%M%S"
 
 # =========================================
@@ -223,7 +223,8 @@ data_quality:
 # 📝 LOGGING
 # =========================================
 logging:
-  level: "INFO"            # DEBUG | INFO | WARN | ERROR
+  level: "INFO"            # TRACE | DEBUG | INFO | WARN | ERROR | FATAL
+  file_level: "DEBUG"      # Minimum severity persisted to the run log
 
   # Base folder
   path: "logs"
@@ -232,6 +233,9 @@ logging:
   naming:
     file_prefix: "pipeline"
     timestamp_format: "%Y%m%d_%H%M%S"
+
+  retention:
+    max_files: 30
 
 # =========================================
 # 🔄 ORCHESTRATION (future-ready)

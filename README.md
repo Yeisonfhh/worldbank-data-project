@@ -13,7 +13,7 @@ A robust, config-driven ETL pipeline built in R, implementing a **Medallion Arch
 -   **🧠 Smart I/O Engine:** Dynamically detects if a layer should be saved as a single `versioned_file` or a partitioned `dataset` via Apache Arrow.
 -   **⚡ Parallel Processing:** Asynchronous API extraction powered by `furrr` + `future` to bypass pagination bottlenecks.
 -   **🛡️ Recoverable execution:** Silver and Gold reuse successful outputs only when configuration and runtime-code fingerprints match. Legacy manifests remain readable with a warning because they lack code provenance.
--   **📊 Operational Logging:** Dual-stream logging (Console + `.log` files) tracking stage activity, quality counts, and row volumes.
+-   **📊 Operational Logging:** Consistent console/file layouts with stage correlation, millisecond timestamps, configurable severities, visual markers, and bounded log retention.
 -   **🧾 Run manifests:** Record configuration fingerprints, software versions, stage state, durations, and output locations.
 -   **📚 Auto-Documentation:** Automatically generates a dynamic Markdown data dictionary based on the active configuration upon successful pipeline execution.
 
@@ -90,6 +90,8 @@ graph LR
 For supported World Bank indicators, you can change countries, date ranges, and indicator mappings in `config.yaml` without changing transformation code.
 
 The extractor currently constructs its World Bank endpoints and pagination parameter in code, and layer execution order remains Bronze → Silver → Gold. `features.auto_retry_failed_chunks` controls whether transient gateway failures trigger smaller country batches. Caching, schema evolution, and range checks are not implemented yet; enabling range checks is rejected during configuration validation.
+
+Versioned filenames use the source, dataset, and run ID once. The run ID already contains the run timestamp and a unique suffix, avoiding duplicate timestamps; for example: `wdi_country_metadata_run_20261212_113150_3ad823fc66c2.parquet`.
 
 **Example:** Adding a new indicator is as simple as updating the YAML mapping:
 
@@ -169,18 +171,38 @@ Rscript tests/testthat.R
 
 ------------------------------------------------------------------------
 
-## 📝 Execution Logs (Sample)
+## 📝 Execution Logs
 
-The pipeline provides rich, real-time feedback on data movement, layer transitions, and storage strategies:
+Emoji meanings are kept consistent so each marker identifies an event type, not decoration:
+
+| Markers | Meaning |
+|---|---|
+| 🚀 / ▶️ | Pipeline start / processing stage start |
+| ⚙️ / 🛠️ / 📄 | Configuration / settings / file or manifest |
+| 🔍 / 🔗 | Validation / dependency or semantic mapping |
+| 📥 / 🌐 / 📡 | Extraction / external source / API request |
+| 📍 / ♻️ | Country scope / reuse of existing data |
+| 🔄 / 🔀 / 🧹 / 🧮 | Transformation / pivot / cleaning / aggregation |
+| 💾 / 📂 / 📦 | Save / load / storage target |
+| 📊 / 📐 / ⏱️ | Counts / dimensions / elapsed time |
+| ✂️ / 📋 / ⚡ / 🚶 / ⏳ | Chunking / configured batch size / parallel / sequential / in progress |
+| 🏷️ / ↕️ | Metadata dimension / sorting |
+| ✅ / ⚠️ / ❌ | Success / warning / failure |
+
+Console and file logs share the same visual hierarchy, with stage labels and indented operation details:
 
 ```         
-2026-05-05 20:59:41 [INFO ] 🚀 STARTING PIPELINE: WORLDBANK-DATA-PROJECT
-2026-05-05 20:59:41 [INFO ] 🆔 RUN ID: run_20260505_205941
-2026-05-05 20:59:41 [INFO ] 🥉 Executing Layer: Bronze
-2026-05-05 20:59:44 [INFO ]     ✅ Successfully extracted metadata for 296 countries.
-2026-05-05 20:59:44 [INFO ]     ⏱️ Task 'Extraction' completed in 3.39s.
-2026-05-05 20:59:44 [INFO ]   💾 Save: Country Metadata Bronze
-2026-05-05 20:59:44 [INFO ]     📊 Processed 296 rows for Country Metadata Bronze.
+2026-12-12 20:59:41.000-0500 [INFO ] [CONFIGURATION] ⚙️ Loading configuration: config/config.yaml
+2026-12-12 20:59:41.000-0500 [INFO ] [CONFIGURATION]   📄 Reading YAML configuration...
+2026-12-12 20:59:41.000-0500 [INFO ] [CONFIGURATION] 🚀 Starting WORLDBANK-DATA-PIPELINE | run_id=run_20261212_205941 | layers=bronze, silver, gold
+2026-12-12 20:59:41.000-0500 [INFO ] [BRONZE] ▶️ Starting layer
+2026-12-12 20:59:44.000-0500 [INFO ] [BRONZE]   📥 Extraction: Country Metadata
+2026-12-12 20:59:44.000-0500 [INFO ] [BRONZE]     🌐 Fetching country master list from World Bank API...
+2026-12-12 20:59:44.000-0500 [INFO ] [BRONZE]     ✅ Successfully extracted metadata for 296 countries.
+2026-12-12 20:59:44.000-0500 [INFO ] [BRONZE]     ⏱️ Task 'Extraction' completed in 3.39s.
+2026-12-12 20:59:44.000-0500 [INFO ] [BRONZE]   💾 Save: Country Metadata
+2026-12-12 20:59:44.000-0500 [INFO ] [BRONZE]     📊 Processed 296 rows for Country Metadata.
+2026-12-12 20:59:45.000-0500 [INFO ] [BRONZE]   ⏱️ Completed in 10.86s.
 ```
 
 ------------------------------------------------------------------------

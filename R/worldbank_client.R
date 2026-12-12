@@ -149,7 +149,7 @@ collect_paginated_data <- function(url_builder, api_config, context, fetch_fn = 
 }
 
 get_all_countries <- function(api_config) {
-  log_info("{get_indent(2)}🌍 Fetching master list from World Bank API...")
+  log_info("{get_indent(2)}🌐 Fetching country master list from World Bank API...")
   final_data <- collect_paginated_data(
     url_builder = function(page) {
       URLencode(glue(
@@ -166,14 +166,14 @@ get_all_countries <- function(api_config) {
     return(final_data)
   }
 
-  log_info("{get_indent(2)}🧩 Consolidated total of {nrow(final_data)} metadata records.")
+  log_info("{get_indent(2)}📊 Retrieved {nrow(final_data)} country metadata records.")
   final_data
 }
 
 extract_country_indicator <- function(country_code, indicator_code, config) {
   api <- get_api_config(config)
   dr <- get_date_range(config)
-  log_debug("{get_indent(2)}📥 Fetching Country: {country_code} | Indicator: {indicator_code}")
+  log_debug("{get_indent(2)}📡 Requesting country: {country_code} | indicator: {indicator_code}")
 
   collect_paginated_data(
     url_builder = function(page) {

@@ -145,11 +145,16 @@ release_dataset_lock <- function(lock_path) {
 # -----------------------------------------
 # 🏷️ Helper: Generate Clean Tags
 # -----------------------------------------
-# Example: entity = "country_metadata", layer = "bronze" -> "Country Metadata Bronze"
+# Include the source layer only when it differs from the active pipeline stage.
 build_clean_tag <- function(entity, layer_name) {
-  raw_tag <- paste(entity, layer_name)
+  source_layer <- if (tolower(layer_name) == get_log_context_value("stage")) {
+    character()
+  } else {
+    layer_name
+  }
+  raw_tag <- paste(c(entity, source_layer), collapse = " ")
   clean_tag <- str_to_title(gsub("_", " ", raw_tag))
-  return(clean_tag)
+  clean_tag
 }
 
 # -----------------------------------------
@@ -169,7 +174,8 @@ save_versioned_file <- function(df, config, layer_name, entity, source_name = "w
   )
   
   run_id <- config$runtime$run_id %||% NULL
-  if (!is.null(run_id)) {
+  convention <- config$storage$naming$convention %||% "{source}_{entity}_{run_id}"
+  if (!is.null(run_id) && !grepl("{run_id}", convention, fixed = TRUE)) {
     extension <- paste0(".", config$storage$format)
     stem <- substr(file_name, 1, nchar(file_name) - nchar(extension))
     file_name <- paste0(stem, "_", run_id, extension)
@@ -332,7 +338,7 @@ load_latest_layer <- function(config, layer_name, dataset_name = NULL) {
     if (!is.null(manifest$code_fingerprint) &&
         !identical(manifest$code_fingerprint, current_code_fingerprint)) next
     if (is.null(manifest$code_fingerprint) && !legacy_manifest_warning) {
-      log_warn("Using a legacy manifest without a code fingerprint; code compatibility cannot be verified.")
+      log_warn("⚠️ Using a legacy manifest without a code fingerprint; code compatibility cannot be verified.")
       legacy_manifest_warning <- TRUE
     }
     outputs <- manifest$outputs
@@ -346,14 +352,14 @@ load_latest_layer <- function(config, layer_name, dataset_name = NULL) {
     manifest_path <- matched[[length(matched)]]$path
     if (dir.exists(manifest_path)) {
       resolved_from_manifest <- TRUE
-      log_debug("{get_indent(2)}Resolved latest dataset from manifest: {manifest_path}")
+      log_debug("{get_indent(2)}📄 Resolved latest dataset from manifest: {manifest_path}")
       path <- manifest_path
       save_as <- "partitioned_dataset"
       break
     }
     if (file.exists(manifest_path)) {
       resolved_from_manifest <- TRUE
-      log_debug("{get_indent(2)}Resolved latest output from manifest: {manifest_path}")
+      log_debug("{get_indent(2)}📄 Resolved latest output from manifest: {manifest_path}")
       manifest_data_file <- manifest_path
       path <- dirname(manifest_path)
       save_as <- "versioned_file"

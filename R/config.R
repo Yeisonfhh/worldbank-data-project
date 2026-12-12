@@ -15,13 +15,10 @@ library(glue)
 library(logger)
 
 # -----------------------------------------
-# 🚀 Load configuration
+# ⚙️ Load configuration
 # -----------------------------------------
 load_config <- function(path = "config/config.yaml") {
-  
-  # 🛠️ AJUSTE: Mismo diseño limpio y alineado que logging.R para la fase de inicio
-  log_layout(layout_glue_generator("{format(time, '%Y-%m-%d %H:%M:%S')} [{sprintf('%-5s', as.character(level))}] {msg}"))
-  log_info("🚀 Starting configuration load from: {path}")
+  log_info("⚙️ Loading configuration: {path}")
   
   if (!file.exists(path)) {
     log_error("❌ Config file not found: {path}")
@@ -30,7 +27,7 @@ load_config <- function(path = "config/config.yaml") {
   
   # 🛡️ High-level error handling
   tryCatch({
-    log_info("{get_indent(1)}📂 Reading YAML config file...")
+    log_info("{get_indent(1)}📄 Reading YAML configuration...")
     config <- yaml::read_yaml(path)
     
     log_info("{get_indent(1)}🔍 Validating base structure...")
@@ -42,19 +39,19 @@ load_config <- function(path = "config/config.yaml") {
     log_info("{get_indent(1)}🔗 Validating layer dependencies...")
     config <- validate_layer_dependencies(config)
     
-    log_info("{get_indent(1)}⚙️ Applying default values...")
+    log_info("{get_indent(1)}🛠️ Applying default values...")
     config <- apply_defaults(config)
     
-    log_info("{get_indent(1)}🔄 Resolving dynamic values...")
+    log_info("{get_indent(1)}⚙️ Resolving dynamic values...")
     config <- resolve_dynamic_values(config)
     attr(config, "config_fingerprint") <- unname(tools::md5sum(path))
     
-    log_info("🎉 Configuration loaded and validated successfully!")
+    log_info("✅ Configuration loaded and validated successfully!")
     
     return(config)
     
   }, error = function(e) {
-    log_error("💥 Critical error during configuration load: {e$message}")
+    log_error("❌ Configuration loading failed: {e$message}")
     stop(e)
   })
 }
@@ -100,6 +97,24 @@ validate_config <- function(config) {
     msg <- "Invalid storage.format. Use 'parquet' or 'csv'."
     log_error("❌ {msg}")
     stop(msg)
+  }
+
+  if (!is.null(config$logging$level)) {
+    tryCatch(
+      normalize_log_level(config$logging$level),
+      error = function(e) stop(e$message, call. = FALSE)
+    )
+  }
+  if (!is.null(config$logging$file_level)) {
+    tryCatch(
+      normalize_log_level(config$logging$file_level),
+      error = function(e) stop(e$message, call. = FALSE)
+    )
+  }
+  max_files <- config$logging$retention$max_files %||% 30
+  if (!is.numeric(max_files) || length(max_files) != 1L || is.na(max_files) ||
+      max_files < 1 || max_files != as.integer(max_files)) {
+    stop("logging.retention.max_files must be a positive integer.")
   }
   
   return(config)
@@ -175,14 +190,16 @@ apply_defaults <- function(config) {
   config$execution$parallelism$workers <- config$execution$parallelism$workers %||% 2
   
   config$logging$level <- config$logging$level %||% "INFO"
+  config$logging$file_level <- config$logging$file_level %||% "DEBUG"
   config$logging$path <- config$logging$path %||% "logs"
+  config$logging$retention$max_files <- config$logging$retention$max_files %||% 30
   
   config$storage$path <- config$storage$path %||% "data/"
   config$storage$format <- config$storage$format %||% "parquet"
   config$storage$require_matching_manifest <- config$storage$require_matching_manifest %||% TRUE
   
   config$storage$naming$convention <- config$storage$naming$convention %||%
-    "{source}_{entity}_{layer}_{timestamp}"
+    "{source}_{entity}_{run_id}"
   
   config$storage$naming$timestamp_format <- config$storage$naming$timestamp_format %||%
     "%Y%m%d_%H%M%S"

@@ -18,7 +18,11 @@ library(glue)
 
 generate_run_id <- function() {
   timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-  random_suffix <- gsub("[^A-Za-z0-9]", "", basename(tempfile(pattern = "run-")))
+  random_suffix <- sub("^id", "", basename(tempfile(pattern = "id")))
+  random_suffix <- gsub("[^A-Za-z0-9]", "", random_suffix)
+  if (!nzchar(random_suffix)) {
+    stop("Unable to generate a unique run ID suffix.", call. = FALSE)
+  }
   paste0("run_", timestamp, "_", random_suffix)
 }
 
@@ -111,10 +115,14 @@ build_storage_path <- function(config, layer_name, entity) {
 build_file_name <- function(config, layer_name, entity, source_name = "worldbank", ext = "parquet") {
   
   # Fetch convention from YAML or fallback to default
-  convention <- config$storage$naming$convention %||% "{source}_{entity}_{layer}_{timestamp}"
+  convention <- config$storage$naming$convention %||% "{source}_{entity}_{run_id}"
   ts_format <- config$storage$naming$timestamp_format %||% "%Y%m%d_%H%M%S"
-  
   timestamp_str <- format(Sys.time(), ts_format)
+  run_id <- config$runtime$run_id %||% NULL
+  if (grepl("{run_id}", convention, fixed = TRUE) &&
+      (is.null(run_id) || !nzchar(as.character(run_id)))) {
+    stop("storage.naming.convention requires runtime.run_id.", call. = FALSE)
+  }
   
   # Replace placeholders using glue
   base_name <- glue(
@@ -122,10 +130,11 @@ build_file_name <- function(config, layer_name, entity, source_name = "worldbank
     source = source_name,
     entity = entity,
     layer = layer_name,
-    timestamp = timestamp_str
+    timestamp = timestamp_str,
+    run_id = run_id %||% ""
   )
   
-  # Example: worldbank_indicators_bronze_20231027_153000.parquet
+  # Example: wdi_country_metadata_run_20261212_113150_3ad823fc66c2.parquet
   return(paste0(base_name, ".", ext))
 }
 

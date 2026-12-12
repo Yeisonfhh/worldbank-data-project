@@ -6,7 +6,7 @@ clean_country_metadata <- function(df) {
   start_time <- Sys.time()
 
   if (nrow(df) == 0) {
-    log_warn("{get_indent(2)}⚠️ Received empty dataframe. Skipping Country Metadata transformation.")
+    log_warn("{get_indent(2)}⚠️ No country metadata rows received; transformation skipped.")
     return(df)
   }
 
@@ -30,7 +30,7 @@ clean_country_metadata <- function(df) {
       latitude = as.numeric(latitude)
     )
 
-  log_subtask(sprintf("Cleaned %d valid countries.", nrow(clean_meta)), emoji = "✨", indent = 2)
+  log_subtask(sprintf("Cleaned %d valid countries.", nrow(clean_meta)), emoji = "✅", indent = 2)
   log_execution_time(start_time, context = "Transformation", indent = 2)
   clean_meta
 }
@@ -40,12 +40,12 @@ build_gold_metadata <- function(df) {
   start_time <- Sys.time()
 
   if (nrow(df) == 0) {
-    log_warn("{get_indent(2)}⚠️ Received empty dataframe. Skipping Country Metadata preparation.")
+    log_warn("{get_indent(2)}⚠️ No country metadata rows received; preparation skipped.")
     return(df)
   }
 
   log_transformation("Deduplication", "Ensuring uniqueness per country_code", indent = 2)
-  log_subtask("Sorting dimensional table by region and country_name", indent = 2)
+  log_subtask("Sorting dimension by region and country name", emoji = "↕️", indent = 2)
 
   gold_meta <- df %>%
     arrange(region, country_name) %>%

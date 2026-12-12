@@ -75,6 +75,79 @@ test_that("partitioned save and manifest-based reload preserve a dataset", {
   })
 })
 
+test_that("versioned filenames include the run ID once", {
+  temp_root <- tempfile("wb-versioned-name-")
+  dir.create(temp_root)
+  on.exit(unlink(temp_root, recursive = TRUE), add = TRUE)
+
+  config <- list(
+    storage = list(
+      path = file.path(temp_root, "data"),
+      format = "parquet",
+      naming = list(
+        convention = "{source}_{entity}_{run_id}",
+        timestamp_format = "%Y%m%d_%H%M%S"
+      )
+    ),
+    runtime = list(run_id = "run_20261212_113150_3ad823fc66c2"),
+    layers = list(
+      bronze = list(
+        enabled = TRUE,
+        entity = "worldbank",
+        mode = "append",
+        save_as = "versioned_file"
+      )
+    )
+  )
+
+  output_path <- save_layer(
+    tibble::tibble(country_code = "PER", year = 2024L),
+    config,
+    "bronze",
+    dataset_name = "country_metadata"
+  )
+
+  expect_identical(
+    basename(output_path),
+    "wdi_country_metadata_run_20261212_113150_3ad823fc66c2.parquet"
+  )
+})
+
+test_that("legacy versioned filename templates still append the run ID", {
+  temp_root <- tempfile("wb-legacy-versioned-name-")
+  dir.create(temp_root)
+  on.exit(unlink(temp_root, recursive = TRUE), add = TRUE)
+
+  config <- list(
+    storage = list(
+      path = file.path(temp_root, "data"),
+      format = "parquet",
+      naming = list(convention = "{source}_{entity}_{timestamp}")
+    ),
+    runtime = list(run_id = "run_20261212_113150_legacy"),
+    layers = list(
+      bronze = list(
+        enabled = TRUE,
+        entity = "worldbank",
+        mode = "append",
+        save_as = "versioned_file"
+      )
+    )
+  )
+
+  output_path <- save_layer(
+    tibble::tibble(country_code = "PER", year = 2024L),
+    config,
+    "bronze",
+    dataset_name = "country_metadata"
+  )
+
+  expect_match(
+    basename(output_path),
+    "^wdi_country_metadata_[0-9]{8}_[0-9]{6}_run_20261212_113150_legacy\\.parquet$"
+  )
+})
+
 test_that("dataset locks prevent concurrent writes and recover dead local owners", {
   temp_root <- tempfile("wb-dataset-lock-")
   dir.create(temp_root)
@@ -155,6 +228,7 @@ test_that("run manifest records stage duration and unique run ids", {
     expect_true(file.exists(attr(manifest, "path")))
     expect_true(is.finite(manifest$stages$bronze$duration_seconds))
     expect_true(nzchar(manifest$code_fingerprint))
+    expect_match(manifest$run_id, "^run_[0-9]{8}_[0-9]{6}_[A-Za-z0-9]+$")
     expect_equal(manifest$package_versions$arrow, as.character(utils::packageVersion("arrow")))
   })
   unlink(temp_root, recursive = TRUE)

@@ -67,7 +67,7 @@ apply_semantic_layer <- function(df, config) {
   
   if (nrow(df) == 0) return(df)
   
-  log_subtask("Applying semantic indicator name mapping", indent = 2)
+  log_subtask("Applying semantic indicator name mapping", emoji = "🔗", indent = 2)
   
   # apply_indicator_mapping comes from config.R
   metrics <- get_quality_metrics(df)
@@ -107,7 +107,7 @@ run_data_quality_checks <- function(df, config) {
     diff <- rows_before - nrow(df)
     metrics$duplicate_rows <- as.integer(diff)
     metrics$discarded_rows <- as.integer(metrics$discarded_rows + diff)
-    if (diff > 0) log_transformation("Data Quality", sprintf("Removed %s duplicate rows", format(diff, big.mark = ',')), indent = 2)
+    if (diff > 0) log_transformation("Data Quality", sprintf("Removed %s duplicate rows", format(diff, big.mark = ',')), emoji = "🧹", indent = 2)
   }
   
   # 2. Handle Null Values
@@ -118,7 +118,7 @@ run_data_quality_checks <- function(df, config) {
     metrics$missing_value_rows <- as.integer(diff)
     metrics$rejected_rows <- as.integer(metrics$rejected_rows + diff)
     metrics$discarded_rows <- as.integer(metrics$discarded_rows + diff)
-    if (diff > 0) log_transformation("Data Quality", sprintf("Removed %s quality rows (NULLs)", format(diff, big.mark = ',')), indent = 2)
+    if (diff > 0) log_transformation("Data Quality", sprintf("Removed %s quality rows (NULLs)", format(diff, big.mark = ',')), emoji = "🧹", indent = 2)
   }
   
   metrics$transformed_rows <- as.integer(nrow(df))
@@ -134,7 +134,7 @@ transform_data <- function(df, config) {
   start_time <- Sys.time()
   
   if (nrow(df) == 0) {
-    log_warn("{get_indent(2)}⚠️ Received empty dataframe. Skipping Indicators transformation.")
+    log_warn("{get_indent(2)}⚠️ No indicator rows received; transformation skipped.")
     return(df)
   }
   
@@ -159,14 +159,14 @@ build_gold <- function(df) {
   start_time <- Sys.time()
   
   if (nrow(df) == 0) {
-    log_warn("{get_indent(2)}⚠️ Received empty dataframe. Skipping Indicators pivoting.")
+    log_warn("{get_indent(2)}⚠️ No indicator rows received; pivot skipped.")
     return(df)
   }
   
   log_transformation("Reshaping", "Long-to-Wide conversion (Pivot)", indent = 2)
-  log_subtask("Index keys: country_code, country, year", indent = 2)
-  log_subtask("Pivoted columns: indicator names", indent = 2)
-  log_subtask("Values: Aggregated using mean(value)", indent = 2)
+  log_subtask("Index keys: country_code, country, year", emoji = "🔑", indent = 2)
+  log_subtask("Pivoted columns: indicator names", emoji = "📊", indent = 2)
+  log_subtask("Values: Aggregated using mean(value)", emoji = "🧮", indent = 2)
   
   df_gold <- df %>%
     select(country_code, country, year, indicator, value) %>%
